@@ -1,0 +1,26 @@
+name: Release
+
+# A vX.Y.Z tag publishes the app, ready to download, and the source of the video tools inside of it.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: brew install meson ninja pkgconf && scripts/build-tools.sh
+      - run: PATH="$PWD/build/tools/bin:$PATH" swift test
+      - run: scripts/build-app.sh "$GITHUB_REF_NAME"
+      - run: ditto -c -k --keepParent build/CompressMoon.app CompressMoon.zip
+      - run: for name in ffmpeg x264 x265 svtav1 dav1d vmaf; do git -C "build/tools/src/$name" archive --prefix="$name/" -o "$PWD/build/$name.tar" HEAD; done && tar -cJf video-tools-source.tar.xz -C build ffmpeg.tar x264.tar x265.tar svtav1.tar dav1d.tar vmaf.tar
+      - run: gh release create "$GITHUB_REF_NAME" CompressMoon.zip video-tools-source.tar.xz --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
